@@ -70,3 +70,7 @@ class SummaryWriterTest(unittest.TestCase):
             with SummaryWriter(logdir, write_to_disk=False) as writer:
                 writer.add_hparams({'lr': 0.1}, {'acc': 0.9}, name='trial1', global_step=1)
             self.assertFalse(os.path.exists(logdir))
+
+    def test_comet_config_is_rejected_for_dummy_writer(self):
+        with self.assertRaisesRegex(TypeError, "unexpected keyword argument 'comet_config'"):
+            SummaryWriter(write_to_disk=False, comet_config={"disabled": True})
