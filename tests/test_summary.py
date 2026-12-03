@@ -165,6 +165,18 @@ class SummaryTest(unittest.TestCase):
         mt = {'accuracy': 0.1}
         compare_proto(summary.hparams(hp, mt), self)
 
+    def test_hparams_metric_tags_match_written_scalars(self):
+        from tensorboardX.proto.plugin_hparams_pb2 import HParamsPluginData
+
+        metrics = {'validation (%)': 0.8, 'loss': 0.25, 'step size': 1, 'step_size': 2}
+        experiment, _, _ = summary.hparams({'lr': 0.1}, metrics)
+        data = HParamsPluginData.FromString(experiment.value[0].metadata.plugin_data.content)
+        infos = [(metric.name.tag, metric.display_name) for metric in data.experiment.metric_infos]
+
+        written_tags = [summary.scalar(tag, value).value[0].tag for tag, value in metrics.items()]
+        self.assertEqual([tag for tag, _ in infos], list(dict.fromkeys(written_tags)))
+        self.assertEqual(infos, [('validation____', 'validation (%)'), ('loss', ''), ('step_size', '')])
+
     def test_hparams_bool(self):
         hp = {'bool_var': True}
         mt = {'accuracy': 0.1}

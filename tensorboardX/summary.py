@@ -125,9 +125,16 @@ def hparams(hparam_dict=None, metric_dict=None):
                                                                  content=content.SerializeToString()))
     ssi = Summary(value=[Summary.Value(tag=SESSION_START_INFO_TAG, metadata=smd)])
 
-    mts = [MetricInfo(name=MetricName(tag=k)) for k in metric_dict]
+    metrics = {}
+    for label in metric_dict:
+        tag = _clean_tag(label)
+        if tag in metrics:
+            # Multiple labels refer to the same scalar series.
+            metrics[tag].display_name = ""
+        else:
+            metrics[tag] = MetricInfo(name=MetricName(tag=tag), display_name=label if label != tag else "")
 
-    exp = Experiment(hparam_infos=hps, metric_infos=mts)
+    exp = Experiment(hparam_infos=hps, metric_infos=metrics.values())
     content = HParamsPluginData(experiment=exp, version=PLUGIN_DATA_VERSION)
     smd = SummaryMetadata(plugin_data=SummaryMetadata.PluginData(plugin_name=PLUGIN_NAME,
                                                                  content=content.SerializeToString()))
