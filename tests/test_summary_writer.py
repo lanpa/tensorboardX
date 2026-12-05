@@ -64,9 +64,20 @@ class SummaryWriterTest(unittest.TestCase):
                 )
             self.assertFalse(os.path.exists(logdir))
 
+    def test_write_to_disk_false_add_embedding_still_validates_input(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            logdir = os.path.join(tmpdir, 'nonexistent')
+            with SummaryWriter(logdir, write_to_disk=False) as writer, self.assertRaises(AssertionError):
+                writer.add_embedding(np.ones((2, 3)), metadata=['only one'])
+            self.assertFalse(os.path.exists(logdir))
+
     def test_write_to_disk_false_add_hparams(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             logdir = os.path.join(tmpdir, 'nonexistent')
             with SummaryWriter(logdir, write_to_disk=False) as writer:
                 writer.add_hparams({'lr': 0.1}, {'acc': 0.9}, name='trial1', global_step=1)
             self.assertFalse(os.path.exists(logdir))
+
+    def test_comet_config_is_rejected_for_dummy_writer(self):
+        with self.assertRaisesRegex(TypeError, "unexpected keyword argument 'comet_config'"):
+            SummaryWriter(write_to_disk=False, comet_config={"disabled": True})
