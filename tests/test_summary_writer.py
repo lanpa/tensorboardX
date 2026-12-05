@@ -64,6 +64,13 @@ class SummaryWriterTest(unittest.TestCase):
                 )
             self.assertFalse(os.path.exists(logdir))
 
+    def test_write_to_disk_false_add_embedding_still_validates_input(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            logdir = os.path.join(tmpdir, 'nonexistent')
+            with SummaryWriter(logdir, write_to_disk=False) as writer, self.assertRaises(AssertionError):
+                writer.add_embedding(np.ones((2, 3)), metadata=['only one'])
+            self.assertFalse(os.path.exists(logdir))
+
     def test_write_to_disk_false_add_hparams(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             logdir = os.path.join(tmpdir, 'nonexistent')
