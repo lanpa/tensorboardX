@@ -403,6 +403,17 @@ class SummaryWriter:
             name: Personnalised name of the hparam session
             global_step: Current time step
 
+        Note:
+            TensorBoard takes the columns of the HParams table from a single
+            session (whichever it reads first), not from all sessions in the
+            logdir. Hyperparameters and metrics that only appear in other
+            sessions get no column. To compare runs, pass the same keys to
+            every ``add_hparams`` call, with placeholder values where a run
+            has none, e.g. ``0`` for a hyperparameter (``None`` is dropped)
+            or ``float('nan')`` for a metric. To see all columns of one
+            session, point ``tensorboard --logdir`` at that session's
+            directory. See issue #670.
+
         Examples::
 
             from tensorboardX import SummaryWriter
