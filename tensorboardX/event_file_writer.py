@@ -16,6 +16,7 @@
 
 
 import multiprocessing
+import multiprocessing.util
 import os
 import queue
 import socket
@@ -121,6 +122,14 @@ class EventFileWriter:
                                           flush_secs)
 
         self._worker.start()
+        # When a multiprocessing child exits, multiprocessing closes the
+        # queue's pipe (a finalizer with exitpriority 10) while the worker
+        # thread may still be reading from it. Before Python 3.13 this happens
+        # before atexit handlers run (spawn) or instead of them (fork and
+        # forkserver), so FileWriter's atexit cleanup comes too late or never
+        # runs, and pending events are lost. Close the writer first (#598).
+        # Not needed once Python 3.13 is the minimum supported version.
+        self._close_at_exit = multiprocessing.util.Finalize(None, self.close, exitpriority=20)
 
     def get_logdir(self):
         """Returns the directory where event file will be written."""
@@ -170,6 +179,7 @@ class EventFileWriter:
             self._event_queue = None  # this is critical
             self._worker = None  # this is critical too
             self._closed = True
+            self._close_at_exit.cancel()
 
 
 class _EventLoggerThread(threading.Thread):
