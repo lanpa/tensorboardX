@@ -396,10 +396,10 @@ class SummaryWriter:
               name of the hyper parameter and it's corresponding value.
             metric_dict: Each key-value pair in the dictionary is the
               name of the metric and it's corresponding value.
-              Note that the key used here should be unique in the
-              tensorboard record. Otherwise the value you added by `add_scalar`
-              will be displayed in hparam plugin. In most
-              cases, this is unwanted.
+              Use keys that remain distinct after `add_scalar` cleans the tag.
+              For example, `validation loss` and `validation_loss` share one
+              scalar series. Reusing the same tag in `add_scalar` can also
+              affect the value shown in the HParams plugin.
             name: Personnalised name of the hparam session
             global_step: Current time step
 
