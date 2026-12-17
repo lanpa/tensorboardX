@@ -54,6 +54,26 @@ class EventFileWriterTest(unittest.TestCase):
     r.GetNext()
     self.assertEqual(fakeevent.SerializeToString(), r.record())
 
+  def test_reopen_after_close_writes_a_new_event_file(self):
+    # reopen() is documented to continue in a new events file after close()
+    logdir = self.get_temp_dir()
+    w = EventFileWriter(logdir, filename_suffix='.again')
+    w.add_event(event_pb2.Event(step=1))
+    w.close()
+    w.reopen()
+    w.add_event(event_pb2.Event(step=2))
+    w.close()
+    event_files = sorted(glob.glob(os.path.join(logdir, '*')))
+    self.assertEqual(len(event_files), 2)
+    steps = []
+    for path in event_files:
+      self.assertTrue(path.endswith('.again'))
+      r = PyRecordReader_New(path)
+      r.GetNext()  # file_version header
+      r.GetNext()
+      steps.append(event_pb2.Event.FromString(r.record()).step)
+    self.assertEqual(sorted(steps), [1, 2])
+
   def test_setting_filename_suffix_works(self):
     logdir = self.get_temp_dir()
 
