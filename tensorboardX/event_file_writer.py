@@ -113,13 +113,18 @@ class EventFileWriter:
         """
         self._logdir = logdir
         directory_check(self._logdir)
-        self._event_queue = multiprocessing.Queue(max_queue_size)
-        self._ev_writer = EventsWriter(os.path.join(
-            self._logdir, "events"), filename_suffix)
+        self._max_queue_size = max_queue_size
+        self._filename_suffix = filename_suffix
         self._flush_secs = flush_secs
         self._closed = False
+        self._start()
+
+    def _start(self):
+        self._event_queue = multiprocessing.Queue(self._max_queue_size)
+        self._ev_writer = EventsWriter(os.path.join(
+            self._logdir, "events"), self._filename_suffix)
         self._worker = _EventLoggerThread(self._event_queue, self._ev_writer,
-                                          flush_secs)
+                                          self._flush_secs)
 
         self._worker.start()
         # When a multiprocessing child exits, multiprocessing closes the
@@ -142,11 +147,10 @@ class EventFileWriter:
         is created. Does nothing if the EventFileWriter was not closed.
         """
         if self._closed:
+            # close() drops the queue and closes the file, so both are rebuilt
+            # here; the new EventsWriter gets a fresh file name.
             self._closed = False
-            self._worker = _EventLoggerThread(
-                self._event_queue, self._ev_writer, self._flush_secs
-            )
-            self._worker.start()
+            self._start()
 
     def add_event(self, event):
         """Adds an event to the event file.
