@@ -1,8 +1,10 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 import numpy as np
+from tensorboard.backend.event_processing.event_accumulator import EventAccumulator
 
 from tensorboardX import SummaryWriter
 
@@ -18,6 +20,22 @@ class SummaryWriterTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp_dir:
             with SummaryWriter(log_dir=tmp_dir) as writer:
                 writer.add_scalar('test', 1)
+
+    def test_purge_step_only_applies_when_resuming(self):
+        # Keep same-second event files in creation order across digit boundaries.
+        with tempfile.TemporaryDirectory() as logdir, mock.patch(
+            "tensorboardX.event_file_writer._event_file_counter", 0
+        ):
+            with SummaryWriter(logdir) as original:
+                original.add_scalar("loss", 10, 0)
+                original.add_scalar("loss", 11, 1)
+            with SummaryWriter(logdir, purge_step=1) as resumed:
+                resumed.add_scalar("loss", 21, 1)
+                resumed.close()
+                resumed.add_scalar("loss", 22, 2)
+
+            events = EventAccumulator(logdir).Reload().Scalars("loss")
+            self.assertEqual([(e.step, e.value) for e in events], [(0, 10), (1, 21), (2, 22)])
 
     def test_summary_writer_close(self):
         # Opening and closing SummaryWriter a lot should not run into
