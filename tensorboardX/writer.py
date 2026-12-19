@@ -282,7 +282,8 @@ class SummaryWriter:
             purge_step:
               When logging crashes at step :math:`T+X` and restarts at step :math:`T`,
               any events whose global_step larger or equal to :math:`T` will be
-              purged and hidden from TensorBoard.
+              purged and hidden from TensorBoard. This happens once per
+              SummaryWriter, even if you resume writing after calling ``close()``.
               Note that crashed and resumed experiments should have the same ``logdir``.
             max_queue: Size of the queue for pending events and
               summaries before one of the 'add' calls forces a flush to disk.
@@ -336,7 +337,11 @@ class SummaryWriter:
         # and recreated later as needed.
         self.file_writer: Optional[Union[FileWriter, DummyFileWriter]] = None
         self.all_writers: Optional[dict[str, Union[FileWriter, DummyFileWriter]]] = None
-        self._get_file_writer()
+        writer = self._get_file_writer()
+        if self._write_to_disk and self.purge_step is not None:
+            writer.add_event(Event(step=self.purge_step, file_version='brain.Event:2'))
+            writer.add_event(
+                Event(step=self.purge_step, session_log=SessionLog(status=SessionLog.START)))
 
         # Create default bins for histograms, see generate_testdata.py in tensorflow/tensorboard
         v = 1E-12
@@ -375,11 +380,6 @@ class SummaryWriter:
                                           flush_secs=self._flush_secs,
                                           filename_suffix=self._filename_suffix,
                                           **self.kwargs)
-            if self.purge_step is not None:
-                self.file_writer.add_event(
-                    Event(step=self.purge_step, file_version='brain.Event:2'))
-                self.file_writer.add_event(
-                    Event(step=self.purge_step, session_log=SessionLog(status=SessionLog.START)))
             self.all_writers = {self.file_writer.get_logdir(): self.file_writer}
         return self.file_writer
 
