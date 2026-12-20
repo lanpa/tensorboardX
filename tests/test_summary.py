@@ -154,6 +154,16 @@ class SummaryTest(unittest.TestCase):
     def test_histogram_doane(self):
         compare_proto(summary.histogram('dummy', tensor_N(shape=(1024,)), bins='doane', max_bins=5), self)
 
+    def test_histogram_max_bins(self):
+        values = np.random.default_rng(0).normal(size=1000)
+        for bins in (7, 10, 11, 64, 100):
+            for max_bins in range(1, bins):
+                histo = summary.make_histogram(values, bins, max_bins)
+                # TensorBoard only stores right bin limits, so the first bucket is an empty one on the left
+                assert len(histo.bucket) - 1 <= max_bins, (bins, max_bins)
+                assert sum(histo.bucket) == values.size
+                assert histo.bucket_limit[0] <= values.min() and histo.bucket_limit[-1] >= values.max()
+
     def test_custom_scalars(self):
         layout = {'Taiwan': {'twse': ['Multiline', ['twse/0050', 'twse/2330']]},
                     'USA': {'dow': ['Margin', ['dow/aaa', 'dow/bbb', 'dow/ccc']],

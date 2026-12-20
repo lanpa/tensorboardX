@@ -233,7 +233,8 @@ def make_histogram(values, bins, max_bins=None):
     counts, limits = np.histogram(values, bins=bins)
     num_bins = len(counts)
     if max_bins is not None and num_bins > max_bins:
-        subsampling = num_bins // max_bins
+        # Round up, so that merging every `subsampling` bins leaves at most `max_bins` of them
+        subsampling = -(-num_bins // max_bins)
         subsampling_remainder = num_bins % subsampling
         if subsampling_remainder != 0:
             counts = np.pad(counts, pad_width=[[0, subsampling - subsampling_remainder]],
