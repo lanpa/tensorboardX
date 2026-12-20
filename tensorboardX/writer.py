@@ -1223,7 +1223,6 @@ class SummaryWriter:
         if self.all_writers is None:
             return  # ignore double close
         for writer in self.all_writers.values():
-            writer.flush()
             writer.close()
         self.file_writer = self.all_writers = None
 

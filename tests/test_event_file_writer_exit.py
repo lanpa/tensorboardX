@@ -2,6 +2,8 @@ import glob
 import multiprocessing as mp
 import os
 import struct
+import threading
+from concurrent.futures import ThreadPoolExecutor, TimeoutError
 
 import pytest
 
@@ -52,6 +54,45 @@ def test_writer_left_open_in_child_process_is_closed_at_exit(method, tmp_path, c
     assert child.exitcode == 0
     assert _scalar_steps(str(tmp_path)) == list(range(N_EVENTS))
     assert "Traceback" not in capfd.readouterr().err
+
+
+def test_flush_waits_for_pending_events(tmp_path, monkeypatch):
+    with SummaryWriter(str(tmp_path), flush_secs=3600) as writer:
+        events = writer.file_writer.event_writer._ev_writer
+        write_event = events.write_event
+        started = threading.Event()
+        release = threading.Event()
+
+        def delayed_write(event):
+            started.set()
+            assert release.wait(5)
+            write_event(event)
+
+        monkeypatch.setattr(events, "write_event", delayed_write)
+        writer.add_scalar("x", 1, 1)
+        writer.add_scalar("x", 2, 2)
+        assert started.wait(5)
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            flush = executor.submit(writer.flush)
+            try:
+                with pytest.raises(TimeoutError):
+                    flush.result(timeout=0.1)
+            finally:
+                release.set()
+            flush.result(timeout=5)
+        assert _scalar_steps(str(tmp_path)) == [1, 2]
+
+
+def test_flush_reports_stopped_worker_and_still_allows_close(tmp_path):
+    writer = SummaryWriter(str(tmp_path))
+    events = writer.file_writer.event_writer
+    events._worker.stop()
+    try:
+        with pytest.raises(RuntimeError, match="stopped before flush"):
+            writer.flush()
+    finally:
+        writer.close()
+    assert not events._close_at_exit.still_active()
 
 
 def test_close_cancels_exit_finalizer(tmp_path):

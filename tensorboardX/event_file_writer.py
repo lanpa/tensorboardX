@@ -22,6 +22,7 @@ import queue
 import socket
 import threading
 import time
+from typing import NamedTuple
 
 from .proto import event_pb2
 from .record_writer import RecordWriter, directory_check
@@ -164,6 +165,7 @@ class EventFileWriter:
         disk.
         """
         if not self._closed:
+            self._worker.wait_for_pending_events()
             self._ev_writer.flush()
 
     def close(self):
@@ -172,7 +174,6 @@ class EventFileWriter:
         need the summary writer anymore.
         """
         if not self._closed:
-            self.flush()
             self._worker.stop()
             self._ev_writer.close()
             self._event_queue.close()
@@ -180,6 +181,10 @@ class EventFileWriter:
             self._worker = None  # this is critical too
             self._closed = True
             self._close_at_exit.cancel()
+
+
+class _FlushRequest(NamedTuple):
+    sequence: int
 
 
 class _EventLoggerThread(threading.Thread):
@@ -203,10 +208,43 @@ class _EventLoggerThread(threading.Thread):
         self._next_flush_time = 0
         self._has_pending_data = False
         self._shutdown_signal = object()
+        self._stopped_cleanly = False
+        self._flush_lock = threading.Lock()
+        self._drained = threading.Condition()
+        self._requested = self._completed = 0
+        self._owner_pid = os.getpid()
+
+    def wait_for_pending_events(self):
+        # A forked process has a copy of the thread's state, not the thread.
+        if os.getpid() != self._owner_pid or threading.current_thread() is self:
+            return
+        with self._flush_lock:
+            self._requested += 1
+            # A marker in the same FIFO also covers events in the queue's feeder
+            # thread and the event currently being written.
+            if not self._send_signal(_FlushRequest(self._requested)):
+                raise RuntimeError("Event writer stopped before flush")
+            with self._drained:
+                while self._completed < self._requested:
+                    if not self.is_alive():
+                        raise RuntimeError("Event writer stopped before flush")
+                    self._drained.wait(0.1)
+
+    def _send_signal(self, signal):
+        # A failed writer may have left a full queue with no reader.
+        while self.is_alive():
+            try:
+                self._queue.put(signal, timeout=0.1)
+                return True
+            except queue.Full:
+                pass
+        return False
 
     def stop(self):
-        self._queue.put(self._shutdown_signal)
+        self._send_signal(self._shutdown_signal)
         self.join()
+        if not self._stopped_cleanly:
+            self._queue.cancel_join_thread()
 
     def run(self):
         # Here wait on the queue until an data appears, or till the next
@@ -224,7 +262,13 @@ class _EventLoggerThread(threading.Thread):
                     data = self._queue.get(False)
 
                 if type(data) == type(self._shutdown_signal):
+                    self._stopped_cleanly = True
                     return
+                if isinstance(data, _FlushRequest):
+                    with self._drained:
+                        self._completed = data.sequence
+                        self._drained.notify()
+                    continue
                 self._record_writer.write_event(data)
                 self._has_pending_data = True
             except queue.Empty:
