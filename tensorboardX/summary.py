@@ -287,7 +287,8 @@ def image(tag, tensor, rescale=1, dataformats='CHW'):
         channels]` where `channels` is 1, 3, or 4.
         'tensor' can either have values in [0, 1] (float32) or [0, 255] (uint8).
         The image() function will scale the image values to [0, 255] by applying
-        a scale factor of either 1 (uint8) or 255 (float32).
+        a scale factor of either 1 (uint8) or 255 (float32). Out-of-range values
+        will be clipped.
     Returns:
       A scalar `Tensor` of type `string`. The serialized `Summary` protocol
       buffer.
@@ -296,8 +297,9 @@ def image(tag, tensor, rescale=1, dataformats='CHW'):
     tensor = make_np(tensor)
     tensor = convert_to_HWC(tensor, dataformats)
     # Do not assume that user passes in values in [0, 255], use data type to detect
+    # Clip first: casting a value outside [0, 255] to uint8 wraps it around
     if tensor.dtype != np.uint8:
-        tensor = (tensor * 255.0).astype(np.uint8)
+        tensor = (tensor * 255.0).clip(0, 255).astype(np.uint8)
 
     image = make_image(tensor, rescale=rescale)
     smd = SummaryMetadata(plugin_data=SummaryMetadata.PluginData(plugin_name='images'))
@@ -311,7 +313,7 @@ def image_boxes(tag, tensor_image, tensor_boxes, rescale=1, dataformats='CHW', l
     tensor_boxes = make_np(tensor_boxes)
 
     if tensor_image.dtype != np.uint8:
-        tensor_image = (tensor_image * 255.0).astype(np.uint8)
+        tensor_image = (tensor_image * 255.0).clip(0, 255).astype(np.uint8)
 
     image = make_image(tensor_image,
                        rescale=rescale,
@@ -368,7 +370,7 @@ def video(tag, tensor, fps=4, dataformats="NTCHW"):
     tensor = _prepare_video(tensor)
     # If user passes in uint8, then we don't need to rescale by 255
     if tensor.dtype != np.uint8:
-        tensor = (tensor * 255.0).astype(np.uint8)
+        tensor = (tensor * 255.0).clip(0, 255).astype(np.uint8)
 
     video = make_video(tensor, fps)
     smd = SummaryMetadata(plugin_data=SummaryMetadata.PluginData(plugin_name='images'))

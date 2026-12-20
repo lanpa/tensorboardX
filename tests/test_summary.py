@@ -60,6 +60,23 @@ class SummaryTest(unittest.TestCase):
         with pytest.raises(Exception):
             summary.histogram('dummy', np.ndarray(0), 'tensorflow')
 
+    def test_float_image_out_of_range_is_clipped(self):
+        # a cast to uint8 wraps around: 1.01 would turn black and -0.01 white
+        values = np.array([[-0.5, -0.01, 0, 0.5, 1, 1.01, 1.5, 2]], dtype=np.float32)
+        for proto in (
+            summary.image('dummy', values, dataformats='HW'),
+            summary.image_boxes('dummy', values[None], np.zeros((0, 4))),
+        ):
+            png = proto.value[0].image.encoded_image_string
+            pixels = np.array(Image.open(io.BytesIO(png)))[..., 0]
+            np.testing.assert_array_equal(pixels, [[0, 0, 0, 127, 255, 255, 255, 255]])
+
+    def test_float_video_out_of_range_is_clipped(self):
+        frames = np.array([-0.01, 0.5, 1.01], dtype=np.float32).reshape(1, 3, 1, 1, 1)
+        with mock.patch.object(summary, 'make_video', return_value=summary.Summary.Image()) as make_video:
+            summary.video('dummy', frames)
+        np.testing.assert_array_equal(make_video.call_args[0][0].ravel(), [0, 127, 255])
+
     def test_image_with_boxes(self):
         compare_proto(summary.image_boxes('dummy',
                             tensor_N(shape=(3, 32, 32)),
@@ -93,7 +110,8 @@ class SummaryTest(unittest.TestCase):
     @staticmethod
     def _load_expected_test_video():
         with Image.open("tests/expect/test_summary.test_video.expect.gif") as im:
-            return list(ImageSequence.Iterator(im))
+            # the iterator yields the same image seeked to each frame, so copy them
+            return [frame.copy() for frame in ImageSequence.Iterator(im)]
 
     def assert_grayscale(self, image) -> None:
         channels = image.split()
@@ -106,7 +124,8 @@ class SummaryTest(unittest.TestCase):
             import moviepy
         except ImportError:
             self.skipTest('moviepy not installed')
-        t1 = tensor_N(shape=(4, 3, 1, 8, 8))
+        # in [0, 1], so that the three frames differ after clipping
+        t1 = tensor_N(shape=(4, 3, 1, 8, 8)) / (4 * 3 * 8 * 8)
         v1 = summary.video("dummy", t1)
         frames = list(self._iter_gif(v1.value[0].image.encoded_image_string))
         self.assertEqual(len(frames), 3)
