@@ -1,6 +1,11 @@
+import os
+import tempfile
 import unittest
+
+import numpy as np
 import torch
 import boto3
+from PIL import Image
 from tensorboardX import SummaryWriter
 from moto import mock_s3
 
@@ -65,6 +70,21 @@ class EmbeddingTest(unittest.TestCase):
             w.add_embedding(all_features,
                             label_img=all_images,
                             global_step=2)
+    def test_embedding_uint8_label_img(self):
+        images = np.random.default_rng(0).integers(0, 256, (4, 3, 5, 5), dtype=np.uint8)
+        a, b, c, d = images.transpose(0, 2, 3, 1)
+        expected = np.block([[[a], [b]], [[c], [d]]])
+        for label_img in (images, torch.from_numpy(images)):
+            with tempfile.TemporaryDirectory() as logdir, SummaryWriter(logdir) as w:
+                w.add_embedding(np.zeros((4, 2)), label_img=label_img)
+                with Image.open(os.path.join(logdir, '00000', 'default', 'sprite.png')) as sprite:
+                    np.testing.assert_array_equal(np.array(sprite), expected)
+
+    def test_embedding_float_label_img(self):
+        with tempfile.TemporaryDirectory() as logdir, SummaryWriter(logdir) as w:
+            w.add_embedding(np.zeros((4, 2)), label_img=np.full((4, 3, 5, 5), 0.5))
+            with Image.open(os.path.join(logdir, '00000', 'default', 'sprite.png')) as sprite:
+                np.testing.assert_array_equal(np.array(sprite), np.full((10, 10, 3), 127))
     @mock_s3
     def test_embedding_s3_mock(self):
         client = boto3.client('s3', region_name='us-east-1')

@@ -974,6 +974,7 @@ class SummaryWriter:
             mat: :math:`(N, D)`, where N is number of data and D is feature dimension
 
             label_img: :math:`(N, C, H, W)`, where `Height` should be equal to `Width`.
+            Values are uint8 in [0, 255] or float in [0, 1].
             Also, :math:`\sqrt{N}*W` must be less than or equal to 8192, so that the generated sprite
             image can be loaded by the Tensorboard frontend
             (see `tensorboardX#516 <https://github.com/lanpa/tensorboardX/issues/516>`_ for more).
