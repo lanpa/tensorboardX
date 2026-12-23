@@ -756,10 +756,10 @@ class SummaryWriter:
                 print('A list of image is passed, but the dataformat is neither CHW nor HWC.')
                 print('Nothing is written.')
                 return
-            import torch
             try:
+                import torch
                 img_tensor = torch.stack(img_tensor, 0)
-            except TypeError:
+            except (ImportError, TypeError):  # torch is optional, and the list may hold numpy arrays
                 import numpy as np
                 img_tensor = np.stack(img_tensor, 0)
 
