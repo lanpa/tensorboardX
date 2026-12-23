@@ -133,13 +133,9 @@ class FileWriter:
           walltime: float. Optional walltime to override the default (current)
             walltime (from time.time())
         """
-        walltime = (
-            self._default_metadata.get("walltime", time.time())
-            if walltime is None
-            else walltime
-        )
-        if walltime is not None:
-            event.wall_time = walltime
+        if walltime is None:
+            walltime = self._default_metadata.get("walltime")
+        event.wall_time = time.time() if walltime is None else walltime
         step = self._default_metadata.get("global_step") if step is None else step
         if step is not None:
             # Make sure step is converted from numpy or other formats
@@ -242,8 +238,10 @@ class FileWriter:
             global_step is not None or walltime is not None
         ), "At least one of `global_step` or `walltime` must be provided."
         self._default_metadata = {"global_step": global_step, "walltime": walltime}
-        yield self
-        self._default_metadata = {}
+        try:
+            yield self
+        finally:
+            self._default_metadata = {}
 
 
 class SummaryWriter:
