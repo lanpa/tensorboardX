@@ -78,9 +78,11 @@ def make_sprite(label_img, save_path):
 
     sprite_size = arranged_img_CHW.shape[2]
     assert sprite_size <= TB_MAX_SPRITE_SIZE, 'Sprite too large, see label_img shape limits'
-    arranged_augment_square_HWC = np.ndarray((sprite_size, sprite_size, 3))
+    arranged_augment_square_HWC = np.zeros((sprite_size, sprite_size, 3))
     arranged_augment_square_HWC[:arranged_img_HWC.shape[0], :, :] = arranged_img_HWC
-    im = Image.fromarray(np.uint8((arranged_augment_square_HWC * 255).clip(0, 255)))
+    if arranged_img_CHW.dtype != np.uint8:
+        arranged_augment_square_HWC = (arranged_augment_square_HWC * 255).clip(0, 255)
+    im = Image.fromarray(np.uint8(arranged_augment_square_HWC))
     named_path = os.path.join(save_path, 'sprite.png')
     im.save(named_path)
     maybe_upload_file(named_path)
