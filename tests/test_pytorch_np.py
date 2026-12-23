@@ -3,7 +3,7 @@ from __future__ import division
 from __future__ import print_function
 from __future__ import unicode_literals
 
-from tensorboardX import x2num, SummaryWriter
+from tensorboardX import summary, x2num, SummaryWriter
 import torch
 import numpy as np
 import unittest
@@ -30,6 +30,13 @@ class PyTorchNumpyTest(unittest.TestCase):
         # python primitive type
         assert(isinstance(x2num.make_np(0), np.ndarray))
         assert(isinstance(x2num.make_np(0.1), np.ndarray))
+
+    def test_pytorch_bfloat16(self):
+        x = torch.tensor([1.5, -2.0, 1e30], dtype=torch.bfloat16)
+        np.testing.assert_array_equal(x2num.make_np(x), x.float().numpy())
+        assert x.dtype == torch.bfloat16
+        value = summary.scalar('s', torch.tensor(1.5, dtype=torch.bfloat16)).value[0]
+        assert value.simple_value == 1.5
 
     def test_pytorch_write(self):
         with SummaryWriter() as w:
