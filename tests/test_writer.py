@@ -103,6 +103,23 @@ class WriterTest(unittest.TestCase):
             with SummaryWriter() as w:
                 w.add_images('img_list', imgs, dataformats='CHW')
 
+    def test_add_images_list_without_torch(self):
+        # torch is an optional dependency: a list of numpy images must not need it
+        import sys
+        imgs = [np.full((3, 10, 11), i / 4, dtype=np.float32) for i in range(5)]
+        with (
+            unittest.mock.patch.dict(sys.modules, {"torch": None}),
+            unittest.mock.patch("tensorboardX.event_file_writer.EventFileWriter.add_event") as fn,
+            SummaryWriter() as w,
+        ):
+            w.add_images('img_list', imgs, dataformats='CHW')
+            w.add_images('img_list_hwc', [img.transpose(1, 2, 0) for img in imgs], dataformats='HWC')
+        chw, hwc = [call[0][0].summary.value[0] for call in fn.call_args_list]
+        assert chw.tag == 'img_list'
+        # 5 images of 10x11 in one row of the grid
+        assert (chw.image.height, chw.image.width, chw.image.colorspace) == (10, 55, 3)
+        assert hwc.image.encoded_image_string == chw.image.encoded_image_string
+
     def test_write_to_disk_false(self):
         import shutil
         logdir = 'test_write_to_disk_false'
