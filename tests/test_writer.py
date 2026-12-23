@@ -147,3 +147,33 @@ class WriterTest(unittest.TestCase):
             event = fn.call_args[0][0]
             assert time.time() - event.wall_time < 1
             assert event.step == 0
+
+    def test_default_step_keeps_current_walltime(self):
+        with (
+            unittest.mock.patch("tensorboardX.event_file_writer.EventFileWriter.add_event") as fn,
+            SummaryWriter() as writer,
+            writer.use_metadata(global_step=17),
+        ):
+            before = time.time()
+            writer.add_scalar('data/scalar', 0.1)
+            event = fn.call_args[0][0]
+            assert event.step == 17
+            assert before <= event.wall_time <= time.time()
+
+    def test_default_metadata_is_reset_after_exception(self):
+        with (
+            unittest.mock.patch("tensorboardX.event_file_writer.EventFileWriter.add_event") as fn,
+            SummaryWriter() as writer,
+        ):
+            with pytest.raises(RuntimeError), writer.use_metadata(global_step=17, walltime=13.0):
+                raise RuntimeError
+
+            before = time.time()
+            writer.add_scalar('data/scalar', 0.1)
+            event = fn.call_args[0][0]
+            assert event.step == 0
+            assert before <= event.wall_time <= time.time()
+
+            with writer.use_metadata(global_step=7):
+                writer.add_scalar('data/scalar', 0.2)
+                assert fn.call_args[0][0].step == 7
