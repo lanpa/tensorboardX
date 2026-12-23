@@ -1,9 +1,11 @@
 from tensorboardX import SummaryWriter
 from tensorboard.compat.tensorflow_stub.pywrap_tensorflow import PyRecordReader_New
 from tensorboardX.proto import event_pb2
+import json
 import os
 import numpy as np
 import pytest
+import tempfile
 import unittest
 import time
 freqs = [262, 294, 330, 349, 392, 440, 440, 440, 440, 440, 440]
@@ -102,6 +104,56 @@ class WriterTest(unittest.TestCase):
                 imgs.append(np.ones((3, 100, 110)))
             with SummaryWriter() as w:
                 w.add_images('img_list', imgs, dataformats='CHW')
+
+    def test_add_scalars_uses_default_metadata(self):
+        for write_to_disk in (True, False):
+            with (
+                unittest.mock.patch("tensorboardX.event_file_writer.EventFileWriter.add_event") as fn,
+                tempfile.TemporaryDirectory() as logdir,
+                SummaryWriter(logdir, write_to_disk=write_to_disk) as writer,
+            ):
+                path = os.path.join(logdir, 'scalars.json')
+                with writer.use_metadata(global_step=17, walltime=13.0):
+                    writer.add_scalars('data/defaults', {'a': 1.0})
+                    if write_to_disk:
+                        event = fn.call_args[0][0]
+                        assert (event.step, event.wall_time) == (17, 13.0)
+                    writer.export_scalars_to_json(path)
+                    with open(path) as f:
+                        assert list(json.load(f).values()) == [[[13.0, 17, 1.0]]]
+
+                    writer.add_scalars('data/explicit', {'a': 1.0}, global_step=0, walltime=0.0)
+                    writer.export_scalars_to_json(path)
+                    with open(path) as f:
+                        assert list(json.load(f).values()) == [[[0.0, 0, 1.0]]]
+
+                writer.add_scalars('data/outside', {'a': 1.0})
+                writer.export_scalars_to_json(path)
+                with open(path) as f:
+                    [[[walltime, step, _]]] = json.load(f).values()
+                assert step is None
+                assert walltime > 13.0
+
+    def test_add_hparams_uses_default_metadata(self):
+        with (
+            unittest.mock.patch("tensorboardX.event_file_writer.EventFileWriter.add_event") as fn,
+            tempfile.TemporaryDirectory() as logdir,
+            SummaryWriter(logdir) as writer,
+            writer.use_metadata(global_step=17, walltime=13.0),
+        ):
+            writer.add_hparams({'lr': 0.1}, {'metric': 0.5}, name='hp')
+            event = fn.call_args[0][0]
+            assert event.summary.value[0].tag == 'metric'
+            assert (event.step, event.wall_time) == (17, 13.0)
+
+    def test_add_embedding_uses_default_step(self):
+        with tempfile.TemporaryDirectory() as logdir, SummaryWriter(logdir) as writer:
+            for step in (1, 2):
+                with writer.use_metadata(global_step=step):
+                    writer.add_embedding(np.full((2, 2), float(step)))
+            for step in (1, 2):
+                path = os.path.join(logdir, f'{step:05d}', 'default', 'tensors.tsv')
+                np.testing.assert_array_equal(np.loadtxt(path), np.full((2, 2), step))
 
     def test_write_to_disk_false(self):
         import shutil

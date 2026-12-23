@@ -351,6 +351,14 @@ class SummaryWriter:
         self.scalar_dict = {}
         self._default_metadata = {}
 
+    def _apply_default_metadata(self, global_step, walltime=None):
+        """Fills None values with the defaults of :meth:`use_metadata`."""
+        if global_step is None:
+            global_step = self._default_metadata.get("global_step")
+        if walltime is None:
+            walltime = self._default_metadata.get("walltime")
+        return global_step, walltime
+
     def __append_to_scalar_dict(self, tag, scalar_value, global_step,
                                 timestamp):
         """This adds an entry to the self.scalar_dict datastructure with format
@@ -430,6 +438,7 @@ class SummaryWriter:
         if type(hparam_dict) is not dict or type(metric_dict) is not dict:
             raise TypeError('hparam_dict and metric_dict should be dictionary.')
         exp, ssi, sei = hparams(hparam_dict, metric_dict)
+        global_step, walltime = self._apply_default_metadata(global_step)
 
         if not name:
             name = str(time.time())
@@ -441,7 +450,7 @@ class SummaryWriter:
             w_hp._get_file_writer().add_summary(ssi)
             w_hp._get_file_writer().add_summary(sei)
             for k, v in metric_dict.items():
-                w_hp.add_scalar(k, v, global_step)
+                w_hp.add_scalar(k, v, global_step, walltime)
 
     def add_scalar(
             self,
@@ -515,6 +524,7 @@ class SummaryWriter:
            :scale: 50 %
 
         """
+        global_step, walltime = self._apply_default_metadata(global_step, walltime)
         walltime = time.time() if walltime is None else walltime
         fw_logdir = self._get_file_writer().get_logdir()
         if self.all_writers is None:
@@ -1004,6 +1014,7 @@ class SummaryWriter:
         # current implementation. (as of Dec. 2019)
         from .x2num import make_np
         mat = make_np(mat)
+        global_step, _ = self._apply_default_metadata(global_step)
         if global_step is None:
             global_step = 0
             # clear pbtxt?
@@ -1256,4 +1267,12 @@ class SummaryWriter:
                 writer.add_scalar("loss", 3.0)
         """
         with self._get_file_writer().use_metadata(global_step=global_step, walltime=walltime):
-            yield self
+            previous = self._default_metadata
+            self._default_metadata = {
+                "global_step": None if global_step is None else int(global_step),
+                "walltime": walltime,
+            }
+            try:
+                yield self
+            finally:
+                self._default_metadata = previous
