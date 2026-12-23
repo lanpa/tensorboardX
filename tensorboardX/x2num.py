@@ -39,6 +39,8 @@ def prepare_pytorch(x):
     import torch
     if isinstance(x, torch.autograd.Variable):
         x = x.data
+    if x.dtype == torch.bfloat16:
+        x = x.float()
     x = x.cpu().numpy()
     return x
 
