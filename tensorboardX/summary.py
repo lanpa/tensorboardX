@@ -97,6 +97,10 @@ def hparams(hparam_dict=None, metric_dict=None):
         if v is None:
             continue
 
+        # NumPy scalars and 0-d arrays or tensors become Python scalars.
+        if getattr(v, 'ndim', None) == 0:
+            v = v.item()
+
         if isinstance(v, str):
             ssi.hparams[k].string_value = v
             hps.append(HParamInfo(name=k, type=DataType.Value("DATA_TYPE_STRING")))
