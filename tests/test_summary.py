@@ -204,6 +204,11 @@ class SummaryTest(unittest.TestCase):
         mt = {'accuracy': 0.1}
         compare_proto(summary.hparams(hp, mt), self)
 
+    def test_hparams_array_scalars(self):
+        expected = {'lr': 0.5, 'bs': 32, 'amp': True, 'depth': 3}
+        hp = {'lr': np.float32(0.5), 'bs': np.int64(32), 'amp': np.bool_(True), 'depth': np.array(3)}
+        self.assertEqual(summary.hparams(hp, {}), summary.hparams(expected, {}))
+
     def test_hparams_string(self):
         hp = {'string_var': "hi"}
         mt = {'accuracy': 0.1}
