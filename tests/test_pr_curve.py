@@ -1,8 +1,11 @@
 import unittest
-import torch
+
 import numpy as np
-from tensorboardX import SummaryWriter
-from tensorboardX import summary
+import torch
+
+from tensorboardX import SummaryWriter, summary
+from tensorboardX.proto.plugin_pr_curve_pb2 import PrCurvePluginData
+
 from .expect_reader import compare_proto
 
 np.random.seed(0)
@@ -27,6 +30,34 @@ class PRCurveTest(unittest.TestCase):
                                     precision,
                                     recall,
                                     1)
+
+    def test_pr_curve_preserves_close_scores(self):
+        labels = np.array([1, 0, 1])
+        predictions = np.array([0.506, 0.504, 1.0])
+        value = summary.pr_curve('pr', labels, predictions, num_thresholds=201).value[0]
+        self.assertEqual(value.tensor.tensor_shape.dim[1].size, 201)
+        data = PrCurvePluginData.FromString(value.metadata.plugin_data.content)
+        self.assertEqual(data.num_thresholds, 201)
+        # At threshold 0.505 the two positives remain and the negative drops out.
+        curve = np.array(value.tensor.float_val).reshape(6, 201)
+        np.testing.assert_array_equal(curve[:, 101], [2, 0, 1, 0, 1, 1])
+
+    def test_pr_curve_raw_threshold_count(self):
+        counts = np.ones(128)
+        zeros = np.zeros(128)
+        value = summary.pr_curve_raw('pr', counts, zeros, zeros, zeros,
+                                     counts, counts, num_thresholds=128).value[0]
+        data = PrCurvePluginData.FromString(value.metadata.plugin_data.content)
+        self.assertEqual(data.num_thresholds, 128)
+        self.assertEqual(value.tensor.tensor_shape.dim[1].size, 128)
+
+    def test_pr_curve_last_bucket_with_narrow_inputs(self):
+        labels = np.array([0, 1])
+        # 256 overflows uint8 and 2051 rounds to 2052 in float16.
+        for dtype, size in [(np.uint8, 257), (np.float16, 2052)]:
+            with self.subTest(dtype=dtype):
+                curve = summary.compute_curve(labels, labels.astype(dtype), num_thresholds=size)
+                np.testing.assert_array_equal(curve[:, -1], [1, 0, 1, 0, 1, 1])
 
     def test_pr_purve(self):
         random_labels = np.array([0, 1, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 1,

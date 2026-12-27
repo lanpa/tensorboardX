@@ -515,8 +515,6 @@ def text(tag, text):
 
 
 def pr_curve_raw(tag, tp, fp, tn, fn, precision, recall, num_thresholds=127, weights=None):
-    if num_thresholds > 127:  # weird, value > 127 breaks protobuf
-        num_thresholds = 127
     data = np.stack((tp, fp, tn, fn, precision, recall))
     pr_curve_plugin_data = PrCurvePluginData(
         version=0, num_thresholds=num_thresholds).SerializeToString()
@@ -531,8 +529,6 @@ def pr_curve_raw(tag, tp, fp, tn, fn, precision, recall, num_thresholds=127, wei
 
 
 def pr_curve(tag, labels, predictions, num_thresholds=127, weights=None):
-    # weird, value > 127 breaks protobuf
-    num_thresholds = min(num_thresholds, 127)
     data = compute_curve(labels, predictions,
                          num_thresholds=num_thresholds, weights=weights)
     pr_curve_plugin_data = PrCurvePluginData(
@@ -555,7 +551,10 @@ def compute_curve(labels, predictions, num_thresholds=None, weights=None):
         weights = 1.0
 
     # Compute bins of true positives and false positives.
-    bucket_indices = np.int32(np.floor(predictions * (num_thresholds - 1)))
+    # The last bucket index may not fit in the predictions' dtype.
+    scale = num_thresholds - 1
+    dtype = np.result_type(predictions, np.min_scalar_type(scale))
+    bucket_indices = np.int32(np.floor(np.multiply(predictions, scale, dtype=dtype)))
     float_labels = labels.astype(float)
     histogram_range = (0, num_thresholds - 1)
     tp_buckets, _ = np.histogram(
