@@ -1,5 +1,6 @@
 import os
 import sys
+from itertools import chain
 
 # Maximum sprite size allowed by TB frontend,
 # see https://github.com/lanpa/tensorboardX/issues/516
@@ -35,18 +36,18 @@ def maybe_upload_file(local_path):
 
 def make_tsv(metadata, save_path, metadata_header=None):
     if not metadata_header:
-        metadata = [str(x) for x in metadata]
+        lines = map(str, metadata)
     else:
         assert len(metadata_header) == len(metadata[0]), \
             'len of header must be equal to the number of columns in metadata'
-        metadata = ['\t'.join(str(e) for e in l)
-                    for l in [metadata_header] + metadata]
+        rows = chain([metadata_header], metadata)
+        lines = ('\t'.join(map(str, row)) for row in rows)
 
     named_path = os.path.join(save_path, 'metadata.tsv')
 
     with open(named_path, 'w', encoding='utf8') as f:
-        for x in metadata:
-            f.write(x + '\n')
+        for line in lines:
+            f.write(line + '\n')
     maybe_upload_file(named_path)
 
 

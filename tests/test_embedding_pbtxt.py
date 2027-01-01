@@ -63,6 +63,20 @@ class EmbeddingPbtxtTest(unittest.TestCase):
         self.assertEqual(entry.sprite.image_path, f"{subdir}/sprite.png")
         self.assertEqual(list(entry.sprite.single_image_dim), [4, 4])
 
+    def test_add_embedding_preserves_metadata_rows_and_header(self):
+        projector_config_cls = _make_projector_config_cls()
+        metadata = np.array([["red", "train"], ["blue", "test"]])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            with SummaryWriter(logdir=tmpdir) as writer:
+                writer.add_embedding(
+                    np.eye(2), metadata=metadata, metadata_header=["color", "split"]
+                )
+            with open(os.path.join(tmpdir, "projector_config.pbtxt"), encoding="utf-8") as f:
+                config = text_format.Parse(f.read(), projector_config_cls())
+            metadata_path = os.path.join(tmpdir, config.embeddings[0].metadata_path)
+            with open(metadata_path, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "color\tsplit\nred\ttrain\nblue\ttest\n")
+
     def test_add_embedding_backslash_tag_produces_valid_pbtxt(self):
         projector_config_cls = _make_projector_config_cls()
         mat = np.zeros((2, 3), dtype=np.float32)
